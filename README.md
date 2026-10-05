@@ -25,7 +25,7 @@ what it changed** (everything writes a JSONL audit log).
 
 - 🛡️ **Security audit** — SSH hardening, fail2ban, panel 2FA, exposed ports,
   TLS expiry on every domain, the 9 OWASP HTTP response headers (skipping
-  vhosts that still serve Plesk's "Domain Default page"), MTA-STS,
+  vhosts without a website: Plesk's "Domain Default page" or 403/404/410 on `/`), MTA-STS,
   mail-client autoconfig + autodiscover, webmail reachability …
 - 💚 **Health audit** — memory/disk pressure, critical services
   (auto-aliases `apache2`↔`httpd`/`mariadb`↔`mysql`), Plesk license expiry,
@@ -291,7 +291,7 @@ Legacy shims still work: `plesk-sec-audit`, `plesk-audit`.
 | `30-plesk-panel` | panel 2FA, panel cert, admin email |
 | `32-plesk-fail2ban` | service, jails, recent ban count |
 | `50-web-tls` | per-domain certificate expiry on :443 |
-| `52-web-security-headers` | per-domain HTTP response headers — HSTS, X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy, Permissions-Policy, COOP, COEP, CORP. Auto-skips vhosts serving the Plesk "Domain Default page" placeholder (set `WEB_HEADERS_SKIP_DEFAULT_PAGE=0` to keep them) |
+| `52-web-security-headers` | per-domain HTTP response headers — HSTS, X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy, Permissions-Policy, COOP, COEP, CORP. Auto-skips vhosts without a website — Plesk "Domain Default page" placeholder or 403/404/410 on `/` (set `WEB_HEADERS_SKIP_DEFAULT_PAGE=0` to keep them) |
 | `54-mail-tls` | per mail-enabled domain: `mail.<d>` on 25/465/587/993/995 — reachability + cert expiry + hostname match |
 | `56-mail-mta-sts` | MTA-STS TXT + policy file (RFC 8461) + TLSRPT (RFC 8460) |
 | `58-mail-autoconfig` | Thunderbird autoconfig (`autoconfig.<d>` or `.well-known`) + Outlook autodiscover (`autodiscover.<d>` host or `_autodiscover._tcp` SRV) |

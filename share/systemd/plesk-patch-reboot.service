@@ -1,0 +1,9 @@
+[Unit]
+Description=Reboot because an installed update requires it
+Documentation=https://github.com/dmnk-rdr/plesk-toolbox
+# Set by the kernel postinst hook of unattended-upgrades; /run is tmpfs, so a reboot clears it.
+ConditionPathExists=/run/reboot-required
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl reboot

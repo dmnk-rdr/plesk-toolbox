@@ -23,6 +23,10 @@
 # DISK_WARN_PCT=80
 # DISK_FAIL_PCT=92
 
+# ─── Audit: pending reboot ──────────────────────────────────────────────
+# Installed kernel updates waiting for a reboot: low warn below, high warn (mailed) above.
+# REBOOT_PENDING_WARN_DAYS=7
+
 # ─── Audit: services ────────────────────────────────────────────────────
 # Services checked by health/18-system-services.sh
 # CRITICAL_SERVICES="nginx apache2 mariadb postfix dovecot sw-cp-server psa"

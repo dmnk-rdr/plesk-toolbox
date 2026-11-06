@@ -1,0 +1,12 @@
+[Unit]
+Description=Weekly reboot window for installed kernel updates
+
+[Timer]
+# Fires every week; the service only reboots if /run/reboot-required exists.
+# Adjust OnCalendar with a drop-in.
+OnCalendar=Sun *-*-* 04:00:00
+Persistent=false
+Unit=plesk-patch-reboot.service
+
+[Install]
+WantedBy=timers.target

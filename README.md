@@ -142,6 +142,20 @@ Wire it into cron with `--json` and pipe to your alerting:
 0 7 * * * /usr/local/bin/plesk-toolbox audit --json | jq '.results[] | select(.status=="fail")'
 ```
 
+### "Do security patches actually take effect?"
+
+unattended-upgrades installs kernel fixes, but they only run after a reboot. `install.sh`
+ships an opt-in weekly window — Sunday 04:00 server time, reboots **only** if
+`/run/reboot-required` exists:
+
+```bash
+sudo systemctl enable --now plesk-patch-reboot.timer
+systemctl list-timers plesk-patch-reboot.timer      # next window
+```
+
+`health/19-system-reboot` mails (via `plesk-audit-notify`) when a reboot has been pending for
+more than a week — i.e. when the window did not do its job.
+
 ### "Why did Outlook stop autoconfiguring for one domain?"
 
 ```bash
@@ -307,6 +321,7 @@ Legacy shims still work: `plesk-sec-audit`, `plesk-audit`.
 | `14-system-memory` | cgroup-aware memory + sw-engine RSS |
 | `16-system-disk` | per-mountpoint usage + inode pressure |
 | `18-system-services` | nginx/apache/mariadb/postfix/dovecot/sw-cp-server/psa — aliases `apache2`↔`httpd` and `mariadb`↔`mysql` so the same audit fires on Debian/Ubuntu and CentOS/RHEL |
+| `19-system-reboot` | installed updates waiting for a reboot (`/run/reboot-required`) — `low` warn, `high` warn (mailed by `plesk-audit-notify`) once older than `REBOOT_PENDING_WARN_DAYS` (7). The age counts from the first audit run that saw the flag (marker in `/run`), so a later kernel install does not reset it. A non-numeric threshold is a `high` warn, never a silent `low`; a host where nothing writes the flag is `skip`, not `pass`. Selftest: `tests/19-system-reboot.selftest.sh` |
 | `40-plesk-license` | license validity, edition, expiry days from `keyinfo --list` |
 | `42-mail-hygiene` | consolidated per-domain table — **SPF** (uniqueness, server-IP coverage, all-qualifier, lookup count, `ptr`), **DKIM** (key bits, DNS↔local byte equality, `p=` revocation, `t=y` flag), **DMARC** (policy strength, `rua=`, multi-record), **Mailboxes** (count + Plesk `fileinto "INBOX"` sieve bug + owner check) |
 

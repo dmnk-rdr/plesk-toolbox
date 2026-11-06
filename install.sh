@@ -22,6 +22,11 @@ uninstall() {
         done
     fi
 
+    echo "→ removing weekly patch-reboot units"
+    systemctl disable --now plesk-patch-reboot.timer 2>/dev/null || true
+    rm -f /etc/systemd/system/plesk-patch-reboot.{timer,service}
+    systemctl daemon-reload 2>/dev/null || true
+
     echo "→ removing shims"
     for s in "${SHIMS[@]}"; do rm -f "${BIN_DIR}/${s}"; done
     rm -f "${BIN_DIR}/server-motd-refresh"
@@ -83,6 +88,14 @@ echo "→ installing bash completion"
 if [[ -d /etc/bash_completion.d && -f "${PREFIX}/share/completion/plesk-toolbox.bash" ]]; then
     install -m 0644 "${PREFIX}/share/completion/plesk-toolbox.bash" \
         /etc/bash_completion.d/plesk-toolbox
+fi
+
+if [[ -d /run/systemd/system ]]; then
+    echo "→ installing weekly patch-reboot units (opt-in, not enabled; local changes: use a drop-in)"
+    install -m 0644 "${PREFIX}/share/systemd/plesk-patch-reboot.service" \
+        "${PREFIX}/share/systemd/plesk-patch-reboot.timer" /etc/systemd/system/
+    systemctl daemon-reload
+    echo "  enable: systemctl enable --now plesk-patch-reboot.timer"
 fi
 
 echo "→ enabling 'motd' mod"

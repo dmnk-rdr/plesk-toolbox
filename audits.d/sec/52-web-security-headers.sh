@@ -18,7 +18,7 @@
 
 section "security: web response headers"
 
-: "${WEB_HEADERS_MAX_DOMAINS:=25}"
+: "${WEB_HEADERS_MAX_DOMAINS:=100}"
 : "${WEB_HEADERS_TIMEOUT:=6}"
 : "${WEB_HEADERS_HSTS_MIN_DAYS:=180}"        # warn under 6 months; the
                                               # RFC 6797 author guidance is ≥1y
@@ -315,6 +315,7 @@ for d in "${domains[@]}"; do
     emit "sec.web.headers.${d}" "$row_sev" "$row_status" \
         "${d}: response headers" "$fixes"
 done
+cap_note "sec.web.headers" "$checked" "${#domains[@]}" WEB_HEADERS_MAX_DOMAINS
 
 if (( checked == 0 )); then
     emit "sec.web.headers" "info" "skip" "no domains reachable on 443"

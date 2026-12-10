@@ -13,6 +13,7 @@ set -uo pipefail
 MAILTO="${PTBOX_NOTIFY_MAILTO:-}"
 REMIND_DAYS="${PTBOX_NOTIFY_REMIND_DAYS:-7}"
 STATE="${PTBOX_NOTIFY_STATE:-/var/lib/plesk-toolbox/audit-notify.state}"
+KNOWN="${PTBOX_NOTIFY_KNOWN:-${STATE%/*}/audit-known.tsv}"
 DRY=0; FORCE=0
 for a in "$@"; do
     case "$a" in
@@ -42,9 +43,9 @@ for kind in sec health; do
     esac
     # timeout: a hanging check (DNS, TLS, outside data) must not silence the mail for good
     rc=0; timeout 1800 "${cmd[@]}" > "$tmp/$kind.json" 2>"$tmp/$kind.err" || rc=$?
-    python3 - "$tmp/$kind.json" "$kind" "$rc" >> "$tmp/findings.tsv" <<'PY'
+    python3 - "$tmp/$kind.json" "$kind" "$rc" "$tmp/seen.tsv" >> "$tmp/findings.tsv" <<'PY'
 import json, sys
-path, kind, rc = sys.argv[1], sys.argv[2], sys.argv[3]
+path, kind, rc, seen = sys.argv[1:5]
 try:
     # Outside data (headers, logs) may hold invalid UTF-8: one bad byte must not hide every finding.
     data = json.load(open(path, encoding="utf-8", errors="replace"))
@@ -55,6 +56,10 @@ except Exception as e:
     why = "timed out after 30 min" if rc == "124" else e
     print(f"AUDIT-ERROR\t{kind}\thigh\t{kind} audit produced no usable result: {why}")
     sys.exit(0)
+with open(seen, "a") as out:
+    out.write(f"{kind}\n")  # this audit delivered: its checks count for the known-state below
+    for it in items:
+        out.write(f"{it.get('id','?')}\t{(it.get('status') or '').lower()}\n")
 for it in items:
     st = (it.get("status") or "").lower()
     sev = (it.get("severity") or "").lower()
@@ -65,6 +70,47 @@ for it in items:
         print(f"{st.upper()}\t{it.get('id','?')}\t{sev}\t{msg}" + (f"  →  {fix}" if fix else ""))
 PY
 done
+
+# A check that could look before and now cannot (skip, or its line is gone) is a
+# finding, not "resolved": a failed DNS query or an unreachable DB otherwise reads
+# as all clear. KNOWN keeps the last status each check reported while it could
+# still look; a check stays UNVERIFIED until it can look again.
+touch "$tmp/seen.tsv"
+python3 - "$KNOWN" "$tmp/seen.tsv" "$tmp/known.new" >> "$tmp/findings.tsv" <<'PY'
+import sys
+known_path, seen_path, new_path = sys.argv[1:4]
+known = {}
+try:
+    for line in open(known_path):
+        i, _, s = line.rstrip("\n").partition("\t")
+        if i and s:
+            known[i] = s
+except FileNotFoundError:
+    pass
+kinds, now = set(), {}
+for line in open(seen_path):
+    line = line.rstrip("\n")
+    if "\t" in line:
+        i, s = line.split("\t", 1)
+        now[i] = s
+    elif line:
+        kinds.add(line)
+for i, was in sorted(known.items()):
+    if i.split(".", 1)[0] not in kinds:
+        continue  # that audit produced nothing: AUDIT-ERROR already says so
+    cur = now.get(i)
+    if cur in (None, "skip"):
+        print(f"UNVERIFIED\t{i}\thigh\twas {was}, now {cur or 'not reported'}: the check could not look"
+              f"  →  run the audit by hand; if the item is gone on purpose, delete its line from {known_path}")
+known.update({i: s for i, s in now.items() if s in ("pass", "warn", "fail")})
+with open(new_path, "w") as out:
+    out.writelines(f"{i}\t{s}\n" for i, s in sorted(known.items()))
+PY
+[[ -s "$tmp/known.new" ]] || printf 'AUDIT-ERROR\tknown-state\thigh\tcould not compare with %s: checks that went blind stay unseen\n' "$KNOWN" >> "$tmp/findings.tsv"
+# Saved on every run, also the quiet ones that exit below without a mail.
+if (( ! DRY )) && [[ -s "$tmp/known.new" ]] && ! { mkdir -p "$(dirname "$KNOWN")" && mv "$tmp/known.new" "$KNOWN"; }; then
+    printf 'AUDIT-ERROR\tknown-state\thigh\tcannot write %s: checks seen today are not remembered\n' "$KNOWN" >> "$tmp/findings.tsv"
+fi
 touch "$tmp/findings.tsv"
 sort -o "$tmp/findings.tsv" "$tmp/findings.tsv"
 count=$(grep -c . "$tmp/findings.tsv" || true)

@@ -37,6 +37,21 @@ _severity_override() {
     printf '%s' "${!var:-}"
 }
 
+# --- cap_note: a domain loop that stops at its cap must say so ---
+# Usage: cap_note <id> <checked> <total> <cap-variable-name>
+# Without it the domains past the cap are never looked at, and nothing shows it.
+# Fires only when the loop reached the cap (some loops also skip domains on purpose).
+cap_note() {
+    local cap="${!4:-0}"
+    if ! (( $2 >= cap && $3 > $2 )); then
+        # A row also when all fit: otherwise raising the cap reads as "check went blind".
+        emit "$1.cap" "info" "pass" "all ${3} domains within the cap of ${cap}"
+        return 0
+    fi
+    emit "$1.cap" "high" "warn" "stopped at the cap of ${cap} of ${3} domains: the rest not checked" \
+        "raise $4 in /etc/plesk-toolbox.conf"
+}
+
 # --- emit: the unified reporting API ---
 # Usage: emit <id> <severity> <status> <message> [fix_hint]
 #   severity: info | low | medium | high | critical

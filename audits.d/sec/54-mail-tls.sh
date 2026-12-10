@@ -12,7 +12,7 @@
 
 section "security: mail TLS"
 
-: "${MAIL_TLS_MAX_DOMAINS:=25}"
+: "${MAIL_TLS_MAX_DOMAINS:=100}"
 : "${MAIL_TLS_PORTS:=25 465 587 993 995}"
 : "${MAIL_TLS_CONNECT_TIMEOUT:=5}"
 # Postfix rate-limits connections per client IP (smtpd_client_connection_rate_limit,
@@ -188,6 +188,7 @@ for d in "${domains[@]}"; do
     emit "sec.mail.tls.${d}" "$row_sev" "$row_status" \
         "${host}: min ${min_days}d on :${min_port:-?}" "$fix"
 done
+cap_note "sec.mail.tls" "$checked" "${#domains[@]}" MAIL_TLS_MAX_DOMAINS
 
 table_render
 

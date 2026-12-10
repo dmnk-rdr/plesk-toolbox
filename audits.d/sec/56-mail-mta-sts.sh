@@ -118,5 +118,6 @@ for d in "${domains[@]}"; do
     emit "sec.mail.mta_sts.${d}" "$row_sev" "$row_status" \
         "${d}: mta-sts=${sts_status} policy=${pol_status} tlsrpt=${rpt_status}" "$fixes"
 done
+cap_note "sec.mail.mta_sts" "$checked" "${#domains[@]}" MAIL_MTA_STS_MAX_DOMAINS
 
 table_render

@@ -6,7 +6,7 @@
 
 section "security: web TLS"
 
-: "${WEB_TLS_MAX_DOMAINS:=25}"
+: "${WEB_TLS_MAX_DOMAINS:=100}"
 : "${WEB_DOMAIN_TRUNCATE:=22}"
 
 if ! _plesk_available; then
@@ -52,6 +52,7 @@ for d in "${domains[@]}"; do
         emit "sec.web.tls.${d}" "info" "pass" "${d}: ${days}d remaining"
     fi
 done
+cap_note "sec.web.tls" "$checked" "${#domains[@]}" WEB_TLS_MAX_DOMAINS
 
 table_render
 

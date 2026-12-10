@@ -9,8 +9,13 @@ if ! command -v ss >/dev/null 2>&1; then
 fi
 
 # Collect externally-bound TCP listening ports (not 127.0.0.1, not ::1)
-external_ports="$(ss -tlnH 2>/dev/null \
-    | awk '{print $4}' \
+# No listener at all cannot be (sshd is listening): an empty or failed ss is blindness, not a pass.
+listeners="$(ss -tlnH 2>/dev/null)"
+if [[ -z "$listeners" ]]; then
+    emit "sec.network.listening_ports" "high" "warn" "ss(8) reported no listening sockets: ports unknown"
+    return 0
+fi
+external_ports="$(awk '{print $4}' <<< "$listeners" \
     | awk -F: '{print $NF, $0}' \
     | awk '$2 !~ /^127\./ && $2 !~ /^\[::1\]/ {print $1}' \
     | sort -un)"
@@ -32,5 +37,5 @@ else
 fi
 
 # Report a count of local-only services for context
-local_count="$(ss -tlnH 2>/dev/null | awk '$4 ~ /^(127\.|\[::1\])/' | wc -l)"
+local_count="$(awk '$4 ~ /^(127\.|\[::1\])/' <<< "$listeners" | wc -l)"
 emit "sec.network.listening_local" "info" "pass" "${local_count} local-only listeners"

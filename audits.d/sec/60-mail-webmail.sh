@@ -167,5 +167,6 @@ for d in "${domains[@]}"; do
     emit "sec.mail.webmail.${d}" "$row_sev" "$row_status" \
         "${d}: dns=${dns_status} tls=${tls_status} webmail=${wm_status}" "$fix"
 done
+cap_note "sec.mail.webmail" "$checked" "${#domains[@]}" MAIL_WEBMAIL_MAX_DOMAINS
 
 table_render

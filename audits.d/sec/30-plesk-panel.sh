@@ -24,7 +24,9 @@ fi
 default_cert="/usr/local/psa/admin/conf/httpsd.pem"
 if [[ -r "$default_cert" ]]; then
     subject="$(openssl x509 -in "$default_cert" -noout -subject 2>/dev/null | sed 's/^subject= *//')"
-    if grep -qi 'plesk\|localhost' <<< "$subject"; then
+    if [[ -z "$subject" ]]; then
+        emit "sec.plesk.panel_cert" "medium" "warn" "cannot read the panel cert (${default_cert})"
+    elif grep -qi 'plesk\|localhost' <<< "$subject"; then
         emit "sec.plesk.panel_cert" "medium" "warn" \
             "panel cert looks self-signed (${subject})" \
             "replace with Let's Encrypt cert for the panel hostname"

@@ -156,6 +156,16 @@ systemctl list-timers plesk-patch-reboot.timer      # next window
 `health/19-system-reboot` mails (via `plesk-audit-notify`) when a reboot has been pending for
 more than a week — i.e. when the window did not do its job.
 
+### Daily mail: `plesk-audit-notify`
+
+Run from cron, it mails Plesk's admin address when the set of findings (`fail`, `high` warn)
+changes, plus a weekly reminder while any is open. A check that could look before and now
+cannot — it turned `skip` or its line is gone (failed DNS query, unreachable DB) — is reported
+as `UNVERIFIED`, never as resolved. The last status each check reported while it could still look
+is kept in `/var/lib/plesk-toolbox/audit-known.tsv`; if an item is gone on purpose (a removed
+domain), delete its line there. Test without sending: `plesk-audit-notify --dry-run`.
+Selftest: `tests/fail-closed.selftest.sh`.
+
 ### "Why did Outlook stop autoconfiguring for one domain?"
 
 ```bash

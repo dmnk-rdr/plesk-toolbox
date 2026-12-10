@@ -7,14 +7,15 @@ if [[ ! -r "$sshd_conf" ]]; then
     return 0
 fi
 
-# Effective settings via sshd -T if available, else parse the file
+# Effective settings only: a grep of the file misses Include drop-ins and would
+# pass a server whose drop-in turns password login back on.
+if ! command -v sshd >/dev/null 2>&1; then
+    emit "sec.system.ssh_config" "high" "warn" "sshd not on PATH: effective SSH settings unknown" \
+        "run with /usr/sbin on PATH"
+    return 0
+fi
 _ssh_get() {
-    local key="$1"
-    if command -v sshd >/dev/null 2>&1; then
-        sshd -T 2>/dev/null | awk -v k="${key,,}" 'tolower($1)==k {print $2; exit}'
-    else
-        awk -v k="${key}" 'BEGIN{IGNORECASE=1} $1==k {print $2; exit}' "$sshd_conf"
-    fi
+    sshd -T 2>/dev/null | awk -v k="${1,,}" 'tolower($1)==k {print $2; exit}'
 }
 
 # PermitRootLogin: prohibit-password or no (yes = fail)

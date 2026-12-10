@@ -219,7 +219,13 @@ _grade_dkim() {
     fi
 
     local_p="$(openssl rsa -in "$keyfile" -pubout 2>/dev/null | _pem_body)"
-    if [[ -n "$local_p" && "$dns_p" != "$local_p" ]]; then
+    if [[ -z "$local_p" ]]; then
+        DKIM_STATUS="warn"; DKIM_SEV="high"
+        DKIM_CELL="$(status_cell warn 'key?')"
+        DKIM_FIX="cannot read ${keyfile}: DNS key not compared with the signing key"
+        return
+    fi
+    if [[ "$dns_p" != "$local_p" ]]; then
         DKIM_STATUS="fail"; DKIM_SEV="high"
         DKIM_CELL="$(status_cell fail 'stale')"
         DKIM_FIX="DNS pubkey doesn't match local key — republish ${sel}._domainkey.${d} TXT"
@@ -404,6 +410,7 @@ for d in "${domains[@]}"; do
         "${d}: spf=${SPF_STATUS} dkim=${DKIM_STATUS} dmarc=${DMARC_STATUS} mbx=${MBX_STATUS}/${MBX_COUNT}" \
         "$fixes"
 done
+cap_note "health.mail.hygiene" "$checked" "${#domains[@]}" MAIL_HYGIENE_MAX_DOMAINS
 
 table_render
 

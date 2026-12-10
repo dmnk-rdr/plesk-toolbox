@@ -53,7 +53,7 @@
 # MAIL_GREYLIST_LOG_DIR=/var/log
 
 # ─── Audit: mail TLS (mail.<d>:25/465/587/993/995) ──────────────────────
-# MAIL_TLS_MAX_DOMAINS=25
+# MAIL_TLS_MAX_DOMAINS=100
 # MAIL_TLS_PORTS="25 465 587 993 995"           # plain 143/110 default off
 
 # ─── Audit: MTA-STS / TLSRPT ────────────────────────────────────────────
@@ -67,11 +67,11 @@
 # MAIL_AUTOCONFIG_TIMEOUT=6
 
 # ─── Audit: web TLS ─────────────────────────────────────────────────────
-# WEB_TLS_MAX_DOMAINS=25
+# WEB_TLS_MAX_DOMAINS=100
 # WEB_DOMAIN_TRUNCATE=22
 
 # ─── Audit: web security headers ────────────────────────────────────────
-# WEB_HEADERS_MAX_DOMAINS=25
+# WEB_HEADERS_MAX_DOMAINS=100
 # WEB_HEADERS_TIMEOUT=6
 # Minimum acceptable HSTS max-age before downgrading to warn (days).
 # WEB_HEADERS_HSTS_MIN_DAYS=180

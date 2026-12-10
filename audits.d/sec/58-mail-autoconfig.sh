@@ -134,5 +134,6 @@ for d in "${domains[@]}"; do
     emit "sec.mail.autoconfig.${d}" "$row_sev" "$row_status" \
         "${d}: autoconfig=${ac_status} autodiscover=${ad_status}" "$fixes"
 done
+cap_note "sec.mail.autoconfig" "$checked" "${#domains[@]}" MAIL_AUTOCONFIG_MAX_DOMAINS
 
 table_render

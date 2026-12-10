@@ -234,5 +234,6 @@ for d in "${domains[@]}"; do
     emit "sec.mail.dane.${d}" "$sev" "$status" \
         "${d}: ${published}/${expected} TLSA published, ${matched} match" "$fix"
 done
+cap_note "sec.mail.dane" "$checked" "${#domains[@]}" MAIL_DANE_MAX_DOMAINS
 
 table_render

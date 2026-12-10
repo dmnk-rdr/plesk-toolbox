@@ -95,7 +95,7 @@ _grade_hsts() {
     fi
     local ma days short
     ma="$(grep -oE 'max-age=[0-9]+' <<< "$v" | head -n1 | cut -d= -f2)"
-    days=$(( ${ma:-0} / 86400 ))
+    days=$(( 10#${ma:-0} / 86400 ))  # 10#: a customer's "max-age=08…" is not octal
     if (( days >= 365 )); then short="1y+"
     elif (( days >= 30 )); then short="${days}d"
     else short="${days}d"
@@ -237,7 +237,7 @@ for d in "${domains[@]}"; do
     _skip_service_subdomain "$d" && continue
 
     # Skip domains not listening on 443 — these would just clutter the table.
-    if ! timeout 3 bash -c ">/dev/tcp/${d}/443" 2>/dev/null; then
+    if ! timeout 3 bash -c '>/dev/tcp/$1/443' _ "$d" 2>/dev/null; then
         continue
     fi
     checked=$((checked + 1))

@@ -43,6 +43,9 @@ _severity_override() {
 #   status:   pass | warn | fail | skip
 emit() {
     local id="$1" severity="$2" status="$3" message="$4" fix="${5:-}"
+    # Messages carry outside data (headers, DNS, logs): no control characters, so no
+    # terminal escapes and no JSON the notifier cannot parse.
+    message="${message//[[:cntrl:]]/ }"; fix="${fix//[[:cntrl:]]/ }"
     local override
     override="$(_severity_override "$id")"
     if [[ -n "$override" ]]; then
@@ -135,8 +138,13 @@ table_row() {
     [[ "${_TBL_ACTIVE:-0}" -eq 1 ]] || return 0
     local row=""
     local first=1
-    local c
+    local c plain sgr=$'\e\[[0-9;]*m'
     for c in "$@"; do
+        # Cells carry outside data. Our own colour codes (status_cell) may stay; any other
+        # control character drops the colours and is replaced, so no escape reaches the terminal.
+        plain="$c"
+        while [[ "$plain" =~ $sgr ]]; do plain="${plain/"${BASH_REMATCH[0]}"/}"; done
+        [[ "$plain" == *[[:cntrl:]]* ]] && c="${plain//[[:cntrl:]]/ }"
         if (( first )); then row="$c"; first=0
         else row="${row}"$'\x1f'"${c}"; fi
     done

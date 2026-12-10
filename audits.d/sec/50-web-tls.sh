@@ -29,7 +29,7 @@ for d in "${domains[@]}"; do
 
     label="$(truncate "$d" "$WEB_DOMAIN_TRUNCATE")"
 
-    if ! timeout 3 bash -c ">/dev/tcp/${d}/443" 2>/dev/null; then
+    if ! timeout 3 bash -c '>/dev/tcp/$1/443' _ "$d" 2>/dev/null; then
         table_row "$label" "$(status_cell skip 'no-443')" "—"
         emit "sec.web.tls.${d}" "low" "skip" "${d}: no connection on 443"
         continue

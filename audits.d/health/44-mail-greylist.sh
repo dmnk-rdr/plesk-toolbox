@@ -106,6 +106,9 @@ function ts_of(mon, day, time,    mnum, year, t) {
         # Per-domain stats for the top-N list.
         split(qfrom[qid], parts, "@")
         dom = (parts[2] == "") ? qfrom[qid] : parts[2]
+        # The sender is attacker-controlled (a quoted local part may hold | $ ( [ and
+        # spaces) and the fields below go into bash arithmetic: keep host characters only.
+        gsub(/[^A-Za-z0-9._-]/, "_", dom)
         d_count[dom]++
         d_sum[dom] += delay
         if (delay > d_max[dom]) d_max[dom] = delay
@@ -144,6 +147,9 @@ while IFS= read -r _gl_line; do
     _gl_v["${_gl_line%%=*}"]="${_gl_line#*=}"
 done <<< "$_gl_result"
 
+for _gl_k in TOTAL DELAYED AVG_DELAYED P95 MAX; do
+    [[ "${_gl_v[$_gl_k]:-0}" =~ ^[0-9]+$ ]] || _gl_v[$_gl_k]=0
+done
 _gl_total="${_gl_v[TOTAL]:-0}"
 _gl_delayed="${_gl_v[DELAYED]:-0}"
 _gl_pct="${_gl_v[PCT]:-0.0}"
@@ -181,7 +187,9 @@ mapfile -t _gl_tops < <(grep '^TOP|' <<< "$_gl_result" \
 if (( ${#_gl_tops[@]} > 0 )); then
     table_init "Sender domain" "Count" "Avg delay" "Max delay"
     for _gl_row in "${_gl_tops[@]}"; do
-        IFS='|' read -r _ _gl_dom _gl_c _gl_avg _gl_dmax <<< "$_gl_row"
+        IFS='|' read -r _ _gl_dom _gl_c _gl_avg _gl_dmax _gl_rest <<< "$_gl_row"
+        # Numbers only: a non-numeric field would be evaluated as code by (( )).
+        [[ -z "$_gl_rest" && "$_gl_c" =~ ^[0-9]+$ && "$_gl_avg" =~ ^[0-9]+$ && "$_gl_dmax" =~ ^[0-9]+$ ]] || continue
         _gl_label="$(truncate "$_gl_dom" 32)"
         _gl_avg_h="$(_gl_format_min "$_gl_avg")"
         _gl_max_h="$(_gl_format_min "$_gl_dmax")"

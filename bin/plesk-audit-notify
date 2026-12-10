@@ -40,12 +40,14 @@ for kind in sec health; do
         sec)    cmd=(plesk-sec-audit --json) ;;
         health) cmd=(plesk-audit health --json) ;;
     esac
-    "${cmd[@]}" > "$tmp/$kind.json" 2>"$tmp/$kind.err" || true
+    # timeout: a hanging check (DNS, TLS, outside data) must not silence the mail for good
+    timeout 1800 "${cmd[@]}" > "$tmp/$kind.json" 2>"$tmp/$kind.err" || true
     python3 - "$tmp/$kind.json" "$kind" >> "$tmp/findings.tsv" <<'PY'
 import json, sys
 path, kind = sys.argv[1], sys.argv[2]
 try:
-    data = json.load(open(path))
+    # Outside data (headers, logs) may hold invalid UTF-8: one bad byte must not hide every finding.
+    data = json.load(open(path, encoding="utf-8", errors="replace"))
     items = data.get("results", data if isinstance(data, list) else [])
     if not items:
         raise ValueError("no results present")

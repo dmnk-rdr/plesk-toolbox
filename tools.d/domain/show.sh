@@ -38,7 +38,7 @@ main() {
     fi
 
     # Cert
-    if timeout 3 bash -c ">/dev/tcp/${d}/443" 2>/dev/null; then
+    if timeout 3 bash -c '>/dev/tcp/$1/443' _ "$d" 2>/dev/null; then
         local days
         # shellcheck source=../../lib/tls.sh
         . "${PTBOX_ROOT}/lib/tls.sh"

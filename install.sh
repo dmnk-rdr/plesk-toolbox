@@ -5,6 +5,9 @@
 set -euo pipefail
 
 PREFIX="${PREFIX:-/opt/plesk-toolbox}"
+# rm -rf, rsync --delete and chown -R act on PREFIX: only a directory of its own.
+PREFIX="$(realpath -m "$PREFIX")"
+[[ "$PREFIX" == /?*/*plesk-toolbox* ]] || { echo "refusing PREFIX=${PREFIX} (must be a plesk-toolbox directory)" >&2; exit 1; }
 BIN_DIR="${BIN_DIR:-/usr/local/bin}"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_DIR="/var/log/plesk-toolbox"
@@ -68,6 +71,10 @@ done
 
 find "${PREFIX}/bin" -type f -exec chmod +x {} \;
 find "${PREFIX}/mods.d" -name '*.sh' -exec chmod +x {} \; 2>/dev/null || true
+# root runs this code daily: it must belong to root and be writable by root only
+# (tar/rsync as root keep the deploying machine's uid, e.g. 501 from a Mac).
+chown -R root:root "$PREFIX"
+chmod -R go-w "$PREFIX"
 
 echo "→ creating shims in ${BIN_DIR}"
 for s in "${SHIMS[@]}"; do

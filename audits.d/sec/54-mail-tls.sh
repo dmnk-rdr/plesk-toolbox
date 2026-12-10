@@ -125,7 +125,7 @@ for d in "${domains[@]}"; do
     min_port=""
 
     for port in "${PORTS_ARR[@]}"; do
-        if ! timeout 3 bash -c ">/dev/tcp/${host}/${port}" 2>/dev/null; then
+        if ! timeout 3 bash -c '>/dev/tcp/$1/$2' _ "$host" "$port" 2>/dev/null; then
             port_cells+=("$(status_cell skip)")
             port_statuses+=("skip")
             port_sevs+=("low")

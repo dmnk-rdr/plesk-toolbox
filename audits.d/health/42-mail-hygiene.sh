@@ -77,8 +77,10 @@ _spf_all_qual() {
 }
 
 _spf_authorizes() {
-    local record="$1" domain="$2" token bare mech mech_arg
-    for token in $record; do
+    local record="$1" domain="$2" token bare mech mech_arg toks
+    # read -a: split on whitespace WITHOUT pathname expansion (a TXT record is outside data).
+    read -ra toks <<< "$record"
+    for token in "${toks[@]}"; do
         bare="${token#[-+~?]}"
         [[ "$token" == -* || "$token" == "~all" || "$token" == "?all" || "$token" == "all" || "$token" == "-all" ]] && continue
         mech="${bare%%:*}"

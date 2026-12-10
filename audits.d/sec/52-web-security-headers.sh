@@ -94,7 +94,10 @@ _grade_hsts() {
         return
     fi
     local ma days short
-    ma="$(grep -oE 'max-age=[0-9]+' <<< "$v" | head -n1 | cut -d= -f2)"
+    # RFC 6797: the directive name is case-insensitive and the value may be quoted.
+    ma="$(grep -oiE 'max-age="?[0-9]+' <<< "$v" | head -n1 | tr -dc '0-9')"
+    ma="${ma#"${ma%%[!0]*}"}"  # leading zeros do not count towards the cap
+    (( ${#ma} > 12 )) && ma=999999999999  # cap: 19 digits can already overflow bash arithmetic
     days=$(( 10#${ma:-0} / 86400 ))  # 10#: a customer's "max-age=08…" is not octal
     if (( days >= 365 )); then short="1y+"
     elif (( days >= 30 )); then short="${days}d"

@@ -41,10 +41,10 @@ for kind in sec health; do
         health) cmd=(plesk-audit health --json) ;;
     esac
     # timeout: a hanging check (DNS, TLS, outside data) must not silence the mail for good
-    timeout 1800 "${cmd[@]}" > "$tmp/$kind.json" 2>"$tmp/$kind.err" || true
-    python3 - "$tmp/$kind.json" "$kind" >> "$tmp/findings.tsv" <<'PY'
+    rc=0; timeout 1800 "${cmd[@]}" > "$tmp/$kind.json" 2>"$tmp/$kind.err" || rc=$?
+    python3 - "$tmp/$kind.json" "$kind" "$rc" >> "$tmp/findings.tsv" <<'PY'
 import json, sys
-path, kind = sys.argv[1], sys.argv[2]
+path, kind, rc = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
     # Outside data (headers, logs) may hold invalid UTF-8: one bad byte must not hide every finding.
     data = json.load(open(path, encoding="utf-8", errors="replace"))
@@ -52,7 +52,8 @@ try:
     if not items:
         raise ValueError("no results present")
 except Exception as e:
-    print(f"AUDIT-ERROR\t{kind}\thigh\t{kind} audit produced no usable result: {e}")
+    why = "timed out after 30 min" if rc == "124" else e
+    print(f"AUDIT-ERROR\t{kind}\thigh\t{kind} audit produced no usable result: {why}")
     sys.exit(0)
 for it in items:
     st = (it.get("status") or "").lower()

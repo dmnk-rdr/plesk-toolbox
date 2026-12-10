@@ -102,6 +102,7 @@ check "notifier reports a finding despite invalid UTF-8" notify_ok
 
 # 4) SPF tokens are not glob patterns (root would expand them against the filesystem).
 eval "$(sed -n '/^_spf_authorizes() {/,/^}/p' "$ROOT/audits.d/health/42-mail-hygiene.sh")"
+declare -F _spf_authorizes >/dev/null || bad "_spf_authorizes not found: SPF cases below would pass blind"
 export SERVER_V4=(192.0.2.10) SERVER_V6=()  # read by _spf_authorizes
 mkdir -p "$T/cwd"; : > "$T/cwd/ip4:192.0.2.10"
 if (cd "$T/cwd" && _spf_authorizes 'v=spf1 ip4:192.0.2.1? -all' example.com); then
@@ -127,5 +128,33 @@ for spf in 'v=spf1 a:-f/etc/hostname -all' 'v=spf1 mx:-f/etc/hostname -all'; do
     (PATH="$T/dbin:$PATH" MARK="$T/dig-f" _spf_authorizes "$spf" example.com) || true
 done
 check "SPF a:/mx: names are never dig options" test ! -e "$T/dig-f"
+
+# 6) a hanging audit is named as such in the mail, not as a JSON error.
+mkdir -p "$T/tbin"; cp "$T/nbin/plesk-audit" "$T/tbin/"
+printf '#!/bin/sh\nexit 124\n' > "$T/tbin/plesk-sec-audit"; chmod +x "$T/tbin/plesk-sec-audit"
+timeout_named() {
+    grep -q 'sec audit produced no usable result: timed out' <<< "$(PATH="$T/tbin:$PATH" \
+        PTBOX_NOTIFY_MAILTO=a@example.com PTBOX_NOTIFY_STATE="$T/state2" \
+        bash "$ROOT/bin/plesk-audit-notify" --dry-run 2>&1)"
+}
+check "notifier names a timed-out audit" timeout_named
+
+# 7) HSTS max-age from a customer header: quoted, upper case or absurdly long still parse.
+hsts_pass() {
+    (
+        # shellcheck source=/dev/null
+        . "$ROOT/lib/common.sh"
+        eval "$(sed -n '/^_grade_hsts() {/,/^}/p' "$ROOT/audits.d/sec/52-web-security-headers.sh")"
+        export WEB_HEADERS_HSTS_MIN_DAYS=180 NO_COLOR=1
+        _grade_hsts "$1"
+        [[ "$H_HSTS_STATUS" == pass ]]
+    ) 2>/dev/null
+}
+check "HSTS quoted max-age"    hsts_pass 'max-age="31536000"; includeSubDomains'
+check "HSTS upper-case MAX-AGE" hsts_pass 'MAX-AGE=31536000'
+check "HSTS 19-digit max-age (2^63)" hsts_pass 'max-age=9223372036854775808'
+check "HSTS low max-age is not a pass" eval '! hsts_pass "max-age=300"'
+check "HSTS zero-padded low max-age is not a pass" eval '! hsts_pass "max-age=0000000000000000300"'
+check "HSTS max-age=0 is not a pass" eval '! hsts_pass "max-age=0"'
 
 exit "$fail"

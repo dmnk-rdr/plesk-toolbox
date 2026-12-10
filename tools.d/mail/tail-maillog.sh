@@ -14,10 +14,11 @@ main() {
     fi
 
     section "tail: ${log}${domain:+ (filter: $domain)}"
+    # The log holds senders' raw bytes (syslog-ng passes ESC through): no control
+    # characters reach the terminal. grep -a: a line with invalid UTF-8 must not vanish.
     if [[ -n "$domain" ]]; then
-        # shellcheck disable=SC2016
-        tail -F "$log" | grep --line-buffered -iE "${domain}|@${domain}"
+        tail -F "$log" | grep -a --line-buffered -iF -- "$domain" | sed -u 's/[[:cntrl:]]/?/g'
     else
-        tail -F "$log"
+        tail -F "$log" | sed -u 's/[[:cntrl:]]/?/g'
     fi
 }

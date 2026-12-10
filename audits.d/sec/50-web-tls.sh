@@ -29,6 +29,7 @@ for d in "${domains[@]}"; do
 
     label="$(truncate "$d" "$WEB_DOMAIN_TRUNCATE")"
 
+    # shellcheck disable=SC2016  # single quotes on purpose: the host is an argument to the child bash, never code
     if ! timeout 3 bash -c '>/dev/tcp/$1/443' _ "$d" 2>/dev/null; then
         table_row "$label" "$(status_cell skip 'no-443')" "—"
         emit "sec.web.tls.${d}" "low" "skip" "${d}: no connection on 443"

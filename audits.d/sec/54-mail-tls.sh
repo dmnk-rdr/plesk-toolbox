@@ -125,6 +125,7 @@ for d in "${domains[@]}"; do
     min_port=""
 
     for port in "${PORTS_ARR[@]}"; do
+        # shellcheck disable=SC2016  # single quotes on purpose: the host is an argument to the child bash, never code
         if ! timeout 3 bash -c '>/dev/tcp/$1/$2' _ "$host" "$port" 2>/dev/null; then
             port_cells+=("$(status_cell skip)")
             port_statuses+=("skip")

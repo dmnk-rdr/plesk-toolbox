@@ -38,6 +38,7 @@ main() {
     fi
 
     # Cert
+    # shellcheck disable=SC2016  # single quotes on purpose: the host is an argument to the child bash, never code
     if timeout 3 bash -c '>/dev/tcp/$1/443' _ "$d" 2>/dev/null; then
         local days
         # shellcheck source=../../lib/tls.sh

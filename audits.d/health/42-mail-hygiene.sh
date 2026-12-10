@@ -95,18 +95,19 @@ _spf_authorizes() {
                 for ip in ${SERVER_V6[@]+"${SERVER_V6[@]}"}; do [[ "$ip" == "$target" ]] && return 0; done ;;
             a)
                 local host="${mech_arg:-$domain}" a aaaa
-                a="$(dig +short A "$host" 2>/dev/null)"
-                aaaa="$(dig +short AAAA "$host" 2>/dev/null)"
+                # -q: the name comes from foreign DNS; "-f/etc/shadow" must stay a name, not a dig option.
+                a="$(dig +short -t A -q "$host" 2>/dev/null)"
+                aaaa="$(dig +short -t AAAA -q "$host" 2>/dev/null)"
                 for ip in ${SERVER_V4[@]+"${SERVER_V4[@]}"}; do grep -qxF "$ip" <<< "$a" && return 0; done
                 for ip in ${SERVER_V6[@]+"${SERVER_V6[@]}"}; do grep -qxF "$ip" <<< "$aaaa" && return 0; done ;;
             mx)
                 local host="${mech_arg:-$domain}" mx_list mxh
-                mx_list="$(dig +short MX "$host" 2>/dev/null | awk '{print $2}' | sed 's/\.$//')"
+                mx_list="$(dig +short -t MX -q "$host" 2>/dev/null | awk '{print $2}' | sed 's/\.$//')"
                 while IFS= read -r mxh; do
                     [[ -z "$mxh" ]] && continue
                     local a aaaa
-                    a="$(dig +short A "$mxh" 2>/dev/null)"
-                    aaaa="$(dig +short AAAA "$mxh" 2>/dev/null)"
+                    a="$(dig +short -t A -q "$mxh" 2>/dev/null)"
+                    aaaa="$(dig +short -t AAAA -q "$mxh" 2>/dev/null)"
                     for ip in ${SERVER_V4[@]+"${SERVER_V4[@]}"}; do grep -qxF "$ip" <<< "$a" && return 0; done
                     for ip in ${SERVER_V6[@]+"${SERVER_V6[@]}"}; do grep -qxF "$ip" <<< "$aaaa" && return 0; done
                 done <<< "$mx_list" ;;

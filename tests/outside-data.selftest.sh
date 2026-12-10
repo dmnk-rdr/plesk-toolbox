@@ -110,4 +110,22 @@ else
     ok "SPF tokens are taken literally"
 fi
 
+# 5) SPF a:/mx: names come from foreign DNS: a name like "-f<file>" must not become a dig option
+#    (dig -f reads a batch file as root and sends its lines out as queries).
+mkdir -p "$T/dbin"
+cat > "$T/dbin/dig" <<'DIG'
+#!/bin/bash
+# Minimal dig option parser: -q/-t take the next word; any other "-f…" is the batch-file option.
+# An MX query answers with a hostile exchange name, so the per-MX A/AAAA lookups run too.
+while (( $# )); do
+    case "$1" in -q|-t) [[ "$1 $2" == "-t MX" ]] && echo '10 -f/etc/hostname.'; shift ;; -f*) : > "${MARK:?}" ;; esac
+    shift
+done
+DIG
+chmod +x "$T/dbin/dig"
+for spf in 'v=spf1 a:-f/etc/hostname -all' 'v=spf1 mx:-f/etc/hostname -all'; do
+    (PATH="$T/dbin:$PATH" MARK="$T/dig-f" _spf_authorizes "$spf" example.com) || true
+done
+check "SPF a:/mx: names are never dig options" test ! -e "$T/dig-f"
+
 exit "$fail"

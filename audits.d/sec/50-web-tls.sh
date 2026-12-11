@@ -37,9 +37,14 @@ for d in "${domains[@]}"; do
     fi
 
     days="$(_tls_cert_days "$d" 443 2>/dev/null || echo -1)"
+    verify="$(_tls_verify "$d" 443)"
     if (( days < 0 )); then
         table_row "$label" "$(status_cell fail 'read-err')" "—"
         emit "sec.web.tls.${d}" "high" "fail" "${d}: cert read failed"
+    elif [[ "$verify" != "0 (ok)" ]]; then
+        table_row "$label" "$(status_cell fail 'untrusted')" "$days"
+        emit "sec.web.tls.${d}" "high" "fail" "${d}: cert not trusted for this name: ${verify:-no verify result}" \
+            "install a certificate that covers ${d} (Let's Encrypt)"
     elif (( days < 7 )); then
         table_row "$label" "$(status_cell fail 'expiring')" "$days"
         emit "sec.web.tls.${d}" "high" "fail" "${d}: cert expires in ${days}d" \

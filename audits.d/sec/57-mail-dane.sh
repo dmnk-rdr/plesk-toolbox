@@ -123,6 +123,26 @@ _dane_record_matches() {
     return 1
 }
 
+# DNSSEC state of a TLSA name as a validating sender sees it: validated | unsigned | bogus | unknown.
+# Without a validated chain senders ignore TLSA; with a broken one they cannot resolve the
+# name at all. delv validates the answers itself against its built-in root anchor; the
+# records come from the resolver in resolv.conf.
+_dane_dnssec() {
+    local out
+    out="$(timeout 10 delv TLSA "$1" 2>&1)"
+    # Only a named validation failure is "bogus": a SERVFAIL, timeout or local delv problem
+    # says nothing about the zone and must not send anyone to the registrar.
+    case "$out" in
+        *"fully validated"*) echo validated ;;
+        *"unsigned answer"*) echo unsigned ;;
+        *"broken trust chain"*|*"no valid signature"*|*"insecurity proof failed"*|*"no valid RRSIG"*|*"no valid DS"*|*"must-be-secure"*) echo bogus ;;
+        *) echo unknown ;;
+    esac
+}
+command -v delv >/dev/null 2>&1 \
+    || emit "sec.mail.dane.dnssec" "low" "skip" "delv(1) not available: DNSSEC of TLSA records not checked" \
+        "install bind9-dnsutils"
+
 read -ra DANE_PORTS_ARR <<< "$MAIL_DANE_PORTS"
 expected=${#DANE_PORTS_ARR[@]}
 table_init "Domain" "TLSA" "Match"
@@ -144,6 +164,7 @@ for d in "${domains[@]}"; do
     fi
 
     published=0
+    first_tlsa=""
     matched=0
     mismatched=()
     unverifiable=()
@@ -153,6 +174,7 @@ for d in "${domains[@]}"; do
         (( ${#rrs[@]} > 0 )) || continue
 
         published=$((published + 1))
+        [[ -n "$first_tlsa" ]] || first_tlsa="_${port}._tcp.${host}"
 
         starttls="$(_dane_starttls_for_port "$port")"
         if ! _dane_fetch_chain "$host" "$port" "$starttls"; then
@@ -228,6 +250,24 @@ for d in "${domains[@]}"; do
         match_cell="$(status_cell pass "all")"
         status="pass"; sev="info"
         fix=""
+    fi
+
+    if command -v delv >/dev/null 2>&1; then
+        case "$(_dane_dnssec "$first_tlsa")" in
+            bogus)
+                status="fail"; sev="high"; match_cell="$(status_cell fail 'dnssec')"
+                fix="DNSSEC validation fails for ${first_tlsa}: validating senders get SERVFAIL and cannot deliver to ${d}. Check DS/DNSKEY at the registrar." ;;
+            unsigned)
+                if [[ "$status" != fail ]]; then
+                    status="warn"; sev="medium"; match_cell="$(status_cell warn 'unsigned')"
+                    fix="TLSA for ${d} is not DNSSEC-signed, senders ignore it: sign the zone or drop the TLSA records"
+                fi ;;
+            unknown)
+                if [[ "$status" == pass ]]; then
+                    match_cell="$(status_cell warn 'dns?')"
+                    status="warn"; sev="low"; fix="could not validate DNSSEC for ${first_tlsa} (delv got no answer)"
+                fi ;;
+        esac
     fi
 
     table_row "$label" "$tlsa_cell" "$match_cell"

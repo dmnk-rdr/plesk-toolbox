@@ -33,6 +33,18 @@ _tls_scan() {
     done
 }
 
+# _tls_verify <host> <port>: chain and name as a browser checks them. Echoes openssl's
+# verdict ("0 (ok)", "62 (hostname mismatch)", "18 (self-signed certificate)", ...),
+# empty when no certificate came back (openssl says "0 (ok)" after a failed handshake too).
+# An expiry date alone passes a foreign or self-signed cert.
+_tls_verify() {
+    local out
+    out="$(echo | timeout 5 openssl s_client -connect "${1}:${2}" -servername "$1" \
+            -verify_hostname "$1" 2>/dev/null)"
+    [[ "$out" == *"BEGIN CERTIFICATE"* ]] || return 0
+    sed -n 's/^ *Verify return code: //p' <<< "$out" | head -n1 | tr -d '[:cntrl:]'
+}
+
 # Cert expiry in days for host:port (or -1 on failure)
 _tls_cert_days() {
     local host="$1" port="$2" starttls="${3:-}"

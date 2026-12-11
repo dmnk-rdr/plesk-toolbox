@@ -66,6 +66,11 @@
 # MAIL_AUTOCONFIG_REQUIRE_HOST=0                 # 0 = .well-known acceptable
 # MAIL_AUTOCONFIG_TIMEOUT=6
 
+# ─── Audit: mail relay ──────────────────────────────────────────────────
+# Networks in Postfix mynetworks that may relay without login on purpose
+# (CIDR as `postconf -h mynetworks` prints it, space-separated).
+# MAIL_RELAY_NETWORKS_OK="192.0.2.0/24"
+
 # ─── Audit: web TLS ─────────────────────────────────────────────────────
 # WEB_TLS_MAX_DOMAINS=100
 # WEB_DOMAIN_TRUNCATE=22

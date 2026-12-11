@@ -14,6 +14,7 @@ section "security: mail client autoconfig"
 : "${MAIL_AUTOCONFIG_MAX_DOMAINS:=50}"
 : "${MAIL_AUTOCONFIG_REQUIRE_HOST:=0}"
 : "${MAIL_AUTOCONFIG_TIMEOUT:=6}"
+: "${MAIL_AUTOCONFIG_PORTS:=imap:993 smtp:587}"
 : "${MAIL_DOMAIN_TRUNCATE:=22}"
 
 if ! _plesk_available; then
@@ -36,6 +37,28 @@ _http_status() {
     curl -s -o /dev/null --max-time "$MAIL_AUTOCONFIG_TIMEOUT" \
         -L -w '%{http_code}' "$1" 2>/dev/null
 }
+# What the autoconfig XML tells clients: one "type:port" per server entry (imap:993, smtp:587).
+# The XML may come from a domain owner's own host: only [a-z0-9] types and digit-only ports
+# pass, and a server entry that cannot be read prints "unparsed:?", never nothing.
+# XML comments go first: a commented-out <port> must not overwrite the real one.
+_ac_ports() {
+    tr -s ' \t\r\n' ' ' \
+    | awk '{ while ((i = index($0, "<!--")) > 0) { j = index(substr($0, i + 4), "-->")
+                 $0 = j ? substr($0, 1, i - 1) substr($0, i + j + 6) : substr($0, 1, i - 1) } print }' \
+    | tr '<' '\n' | awk -v q="'" '
+        function done() { print ((t != "" && p ~ /^[0-9]+$/) ? t ":" p : "unparsed:?"); open = 0 }
+        /^(incoming|outgoing)Server[ >]/ {
+            if (open) done()
+            open = 1; t = ""; p = ""
+            if (match($0, "type ?= ?[\"" q "][a-z0-9]+[\"" q "]")) {
+                t = substr($0, RSTART, RLENGTH); sub(/^type ?= ?./, "", t); t = substr(t, 1, length(t) - 1)
+            }
+        }
+        open && /^port>/ { v = $0; sub(/^port> ?/, "", v); sub(/ $/, "", v); p = (v ~ /^[0-9]+$/) ? v : "?" }
+        /^\/(incoming|outgoing)Server/ { if (open) done() }
+        END { if (open) done() }'
+}
+
 _http_ok() {
     case "$1" in 2??|3??|401) return 0 ;; esac
     return 1
@@ -49,7 +72,7 @@ for d in "${domains[@]}"; do
     checked=$((checked + 1))
 
     label="$(truncate "$d" "$MAIL_DOMAIN_TRUNCATE")"
-    ac_status="info" ac_sev="info" ac_cell="" ac_fix=""
+    ac_status="info" ac_sev="info" ac_cell="" ac_fix="" ac_used=""
     ad_status="info" ad_sev="info" ad_cell="" ad_fix=""
 
     # ── Autoconfig (Thunderbird / Apple Mail) ──────────────────────────────
@@ -63,7 +86,7 @@ for d in "${domains[@]}"; do
     if [[ -n "$ac_dns" ]]; then
         code="$(_http_status "$ac_url")"
         if _http_ok "$code"; then
-            ac_status="pass"; ac_cell="$(status_cell pass "host ${code}")"
+            ac_status="pass"; ac_cell="$(status_cell pass "host ${code}")"; ac_used="$ac_url"
         else
             ac_status="warn"; ac_sev="low"
             ac_cell="$(status_cell warn "HTTP ${code}")"
@@ -77,7 +100,7 @@ for d in "${domains[@]}"; do
                 ac_cell="$(status_cell warn '.well-known')"
                 ac_fix="add ${ac_host} CNAME or A record"
             else
-                ac_status="pass"; ac_cell="$(status_cell pass '.well-known')"
+                ac_status="pass"; ac_cell="$(status_cell pass '.well-known')"; ac_used="$wk_url"
             fi
         else
             if (( MAIL_AUTOCONFIG_REQUIRE_HOST == 1 )); then
@@ -87,6 +110,28 @@ for d in "${domains[@]}"; do
             else
                 ac_status="skip"; ac_cell="$(status_cell skip 'opt')"
             fi
+        fi
+    fi
+
+    # The endpoint answering is not enough: the servers it names must be ones clients can reach.
+    if [[ "$ac_status" == pass && -n "$ac_used" ]]; then
+        xml=""
+        xml_ok=1
+        xml="$(curl -sf -L --max-time "$MAIL_AUTOCONFIG_TIMEOUT" "$ac_used" 2>/dev/null)" || xml_ok=0
+        offered="$(head -c 262144 <<< "$xml" | _ac_ports)"
+        off=""
+        while read -r tp; do
+            [[ -n "$tp" && " $MAIL_AUTOCONFIG_PORTS " != *" $tp "* ]] && off+="${tp} "
+        done <<< "$offered"
+        if (( ! xml_ok )); then
+            ac_status="warn"; ac_sev="low"; ac_cell="$(status_cell warn 'no-xml')"
+            ac_fix="could not fetch ${ac_used%%\?*} a second time: servers it names not checked"
+        elif [[ -z "$offered" ]]; then
+            ac_status="warn"; ac_sev="low"; ac_cell="$(status_cell warn 'no-xml')"
+            ac_fix="${ac_used%%\?*} answers but names no mail servers"
+        elif [[ -n "$off" ]]; then
+            ac_status="warn"; ac_sev="high"; ac_cell="$(status_cell warn 'ports')"
+            ac_fix="autoconfig sends clients to ${off% }, allowed: ${MAIL_AUTOCONFIG_PORTS} (MAIL_AUTOCONFIG_PORTS)"
         fi
     fi
 

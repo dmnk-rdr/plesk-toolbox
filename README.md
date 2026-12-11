@@ -314,11 +314,13 @@ Legacy shims still work: `plesk-sec-audit`, `plesk-audit`.
 | `20-network-ports` | externally-bound listeners vs. whitelist |
 | `30-plesk-panel` | panel 2FA, panel cert, admin email |
 | `32-plesk-fail2ban` | service, jails, recent ban count |
-| `50-web-tls` | per-domain certificate expiry on :443 |
-| `52-web-security-headers` | per-domain HTTP response headers — HSTS, X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy, Permissions-Policy, COOP, COEP, CORP. Auto-skips vhosts without a website — Plesk "Domain Default page" placeholder or 403/404/410 on `/` (set `WEB_HEADERS_SKIP_DEFAULT_PAGE=0` to keep them) |
+| `50-web-tls` | per-domain certificate on :443 — expiry, and trusted for that name (chain + hostname, as a browser checks it) |
+| `52-web-security-headers` | per-domain HTTP response headers — HSTS, X-Frame-Options, X-Content-Type-Options, CSP, Referrer-Policy, Permissions-Policy, COOP, COEP, CORP. HSTS is read from the host's own response (it protects the host even when that only redirects), the other headers from the page a browser ends on after redirects. Auto-skips vhosts without a website — Plesk "Domain Default page" placeholder or 403/404/410 on `/` (set `WEB_HEADERS_SKIP_DEFAULT_PAGE=0` to keep them) |
 | `54-mail-tls` | per mail-enabled domain: `mail.<d>` on 25/465/587/993/995 — reachability + cert expiry + hostname match |
+| `55-mail-relay` | open relay (no `reject_unauth_destination`) and networks in Postfix `mynetworks` that may relay without login — Plesk's mail "white list" lands there. Intended ones: `MAIL_RELAY_NETWORKS_OK` |
 | `56-mail-mta-sts` | MTA-STS TXT + policy file (RFC 8461) + TLSRPT (RFC 8460) |
-| `58-mail-autoconfig` | Thunderbird autoconfig (`autoconfig.<d>` or `.well-known`) + Outlook autodiscover (`autodiscover.<d>` host or `_autodiscover._tcp` SRV) |
+| `57-mail-dane` | per mail-enabled domain: TLSA records on `_<port>._tcp.mail.<d>` match the certificate served there (one match per port is enough, RFC 7671), and the TLSA answer is DNSSEC-validated (`delv`): unsigned = senders ignore it, broken = senders cannot deliver |
+| `58-mail-autoconfig` | Thunderbird autoconfig (`autoconfig.<d>` or `.well-known`) + Outlook autodiscover (`autodiscover.<d>` host or `_autodiscover._tcp` SRV). The servers the autoconfig XML names must use `imap:993` / `smtp:587` |
 | `60-mail-webmail` | per mail-enabled domain: `webmail.<d>` DNS + TLS (strict vs. insecure to distinguish self-signed from no-service) + content classification (Roundcube, Horde, SOGo, RainLoop, SnappyMail, AfterLogic, or Plesk default page) |
 
 </details>
@@ -495,6 +497,9 @@ it. The runner auto-discovers via `lib/runner.sh`. Use the `emit` / `table_*`
 APIs from `lib/common.sh`. Look at any existing check as a template.
 
 **A new tool**: drop `tools.d/<group>/<name>.sh` with a `main()` function.
+Tools of your own that should not live in this repo go to
+`/usr/local/lib/plesk-toolbox/tools.d/<group>/<name>.sh` (`PTBOX_LOCAL_TOOLS`): found the
+same way and kept across reinstalls.
 If it writes anything, source `lib/safety.sh` and use
 `tool_begin` / `tool_confirm` / `tool_run` / `tool_end` so `--dry-run`,
 confirmation, and logging come for free.

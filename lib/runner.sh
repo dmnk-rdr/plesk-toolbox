@@ -3,6 +3,8 @@
 __PTBOX_RUNNER_LOADED=1
 
 : "${PTBOX_ROOT:=/opt/plesk-toolbox}"
+# Own tools outside the install dir: found like tools.d/, kept across reinstalls.
+: "${PTBOX_LOCAL_TOOLS:=/usr/local/lib/plesk-toolbox/tools.d}"
 
 # _runner_reset_counters
 _runner_reset_counters() {
@@ -87,13 +89,14 @@ list_audits() {
 run_tool() {
     local spec="$1"; shift || true
     [[ -z "$spec" ]] && { echo "usage: plesk-tool <group>/<name> [args...]" >&2; return 2; }
-    # Resolve group/name to a file
-    local path="${PTBOX_ROOT}/tools.d/${spec}.sh"
-    if [[ ! -f "$path" ]]; then
-        # Allow shorthand without extension in either component
-        path="${PTBOX_ROOT}/tools.d/${spec}"
-        [[ ! -f "$path" ]] && { printf 'tool not found: %s\n' "$spec" >&2; return 2; }
-    fi
+    # Resolve group/name to a file: own tools first, then local ones; extension optional.
+    local path="" base cand
+    for base in "${PTBOX_ROOT}/tools.d" "$PTBOX_LOCAL_TOOLS"; do
+        for cand in "${base}/${spec}.sh" "${base}/${spec}"; do
+            [[ -f "$cand" ]] && { path="$cand"; break 2; }
+        done
+    done
+    [[ -n "$path" ]] || { printf 'tool not found: %s\n' "$spec" >&2; return 2; }
     _PTBOX_TOOL_ARGS="$*"
     # shellcheck disable=SC1090
     . "$path"
@@ -128,14 +131,15 @@ run_tool() {
 
 # list_tools
 list_tools() {
-    local base="${PTBOX_ROOT}/tools.d"
-    [[ -d "$base" ]] || { echo "(no tools installed)"; return 0; }
-    local group f
-    for group in "$base"/*/; do
-        [[ -d "$group" ]] || continue
-        printf '%s:\n' "$(basename "$group")"
-        for f in "$group"*.sh; do
-            [[ -f "$f" ]] && printf '  %s/%s\n' "$(basename "$group")" "$(basename "$f" .sh)"
+    local base group f
+    [[ -d "${PTBOX_ROOT}/tools.d" || -d "$PTBOX_LOCAL_TOOLS" ]] || { echo "(no tools installed)"; return 0; }
+    for base in "${PTBOX_ROOT}/tools.d" "$PTBOX_LOCAL_TOOLS"; do
+        for group in "$base"/*/; do
+            [[ -d "$group" ]] || continue
+            printf '%s:\n' "$(basename "$group")"
+            for f in "$group"*.sh; do
+                [[ -f "$f" ]] && printf '  %s/%s\n' "$(basename "$group")" "$(basename "$f" .sh)"
+            done
         done
     done
 }

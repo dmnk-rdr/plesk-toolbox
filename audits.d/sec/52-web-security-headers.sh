@@ -50,8 +50,22 @@ _fetch_headers() {
         -A "plesk-toolbox audit (header check)" \
         "https://$1/" 2>/dev/null \
         | tr -d '\r' \
-        | awk 'BEGIN{IGNORECASE=1} /^[A-Za-z-]+:/ { print tolower($0) }'
+        | awk '/^HTTP\// || /^[A-Za-z-]+:/ { print tolower($0) }'
 }
+
+# -L returns every hop. A browser stores HSTS for a host only from that host's own answers:
+# an apex that redirects to www without HSTS stays unprotected, whatever www sends. So HSTS
+# comes from the hops still on the domain; the page headers from where the browser ends up.
+_hsts_own() {  # <blob> <domain>
+    awk -v d="$2" 'BEGIN { h = d }
+        /^http\// {
+            if (loc ~ /^(https?:)?\/\//) { h = loc; sub(/^(https?:)?\/\//, "", h); sub(/[\/:?#].*/, "", h) }
+            if (loc ~ /^http:/) h = ""   # HSTS from a plain-http answer is ignored by browsers
+            loc = "" }
+        /^location:/ { loc = $0; sub(/^location:[ \t]*/, "", loc) }
+        /^strict-transport-security:/ && h == d { sub(/^[^:]*: */, ""); print; exit }' <<< "$1"
+}
+_blob_last()  { awk '/^http\//{b=""} {b=b $0 "\n"} END{printf "%s", b}' <<< "$1"; }
 
 # Fetch the first 8 KiB of the rendered page — enough to spot Plesk's
 # placeholder without pulling full pages.
@@ -280,15 +294,16 @@ for d in "${domains[@]}"; do
     H_HSTS_FIX="" H_XFO_FIX="" H_XCTO_FIX="" H_CSP_FIX=""
     H_RP_FIX=""   H_PP_FIX=""  H_COOP_FIX="" H_COEP_FIX="" H_CORP_FIX=""
 
-    _grade_hsts "$(_hdr "$blob" 'strict-transport-security')"
-    _grade_xfo  "$(_hdr "$blob" 'x-frame-options')"
-    _grade_xcto "$(_hdr "$blob" 'x-content-type-options')"
-    _grade_csp  "$(_hdr "$blob" 'content-security-policy')"
-    _grade_rp   "$(_hdr "$blob" 'referrer-policy')"
-    _grade_pp   "$(_hdr "$blob" 'permissions-policy')"
-    _grade_coop "$(_hdr "$blob" 'cross-origin-opener-policy')"
-    _grade_coep "$(_hdr "$blob" 'cross-origin-embedder-policy')"
-    _grade_corp "$(_hdr "$blob" 'cross-origin-resource-policy')"
+    page="$(_blob_last "$blob")"
+    _grade_hsts "$(_hsts_own "$blob" "${d,,}")"
+    _grade_xfo  "$(_hdr "$page" 'x-frame-options')"
+    _grade_xcto "$(_hdr "$page" 'x-content-type-options')"
+    _grade_csp  "$(_hdr "$page" 'content-security-policy')"
+    _grade_rp   "$(_hdr "$page" 'referrer-policy')"
+    _grade_pp   "$(_hdr "$page" 'permissions-policy')"
+    _grade_coop "$(_hdr "$page" 'cross-origin-opener-policy')"
+    _grade_coep "$(_hdr "$page" 'cross-origin-embedder-policy')"
+    _grade_corp "$(_hdr "$page" 'cross-origin-resource-policy')"
 
     table_row "$label" \
         "$H_HSTS_CELL" "$H_XFO_CELL"  "$H_XCTO_CELL" "$H_CSP_CELL" \
